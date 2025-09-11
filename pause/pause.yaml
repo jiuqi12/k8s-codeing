@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: pause
+  name: pause
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: pause
+  template:
+    metadata:
+      labels:
+        app: pause
+    spec:
+      initContainers:
+      - name: init-1
+        image: busybox:glibc
+        command: ["sh", "-c", "echo init-1 is running && sleep 6"]
+      - name: init2
+        image: busybox:glibc
+        command:
+        - "sh"
+        - "-c"
+        - "echo init-2 is running && sleep 6"
+      containers:
+      - image: nginx:1.22.1
+        name: nginx
+        startupProbe:
+          httpGet:
+            path: /index.html
+            port: 80
+          failureThreshold: 3       # 连续几次失败才算失败
+          periodSeconds: 5          # 多少秒探测一次
+          initialDelaySeconds: 30   # 启动后几秒开始探测
+          timeoutSeconds: 1         # 探测超时时间
+          successThreshold: 1       # 成功几次视为探测成功
+        readinessProbe:
+          exec:
+            command:
+            - "sh"
+            - "-c"
+            - "cat /usr/share/nginx/html/index.html"
+        livenessProbe:
+          tcpSocket:
+            port: 80
+        resources:
+          requests:
+            cpu: 0.25
+            memory: 250Mi
+          limits:
+            cpu: 0.25
+            memory: 250Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pause
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    targetPort: 80
+    port: 80
+  selector:
+    app: pause

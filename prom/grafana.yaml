@@ -1,63 +1,3 @@
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: grafana
-  namespace: prom
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: grafana
-  template:
-    metadata:
-      name: grafana
-      labels:
-        app: grafana
-    spec:
-      containers:
-      - name: grafana
-        image: 172.16.66.67:80/prom/grafana:latest
-        imagePullPolicy: IfNotPresent
-        image: grafana/grafana:latest
-        volumeMounts:
-        - name: grafana-storage
-          mountPath: /var/lib/grafana
-        securityContext:
-          runAsUser: 472
-          runAsGroup: 472
-        ports:
-        - name: grafana
-          containerPort: 3000
-        resources:
-          limits:
-            memory: "1Gi"
-            cpu: "1000m"
-          requests: 
-            memory: 500M
-            cpu: "500m"
-      volumes:
-      - name: grafana-storage
-        persistentVolumeClaim:
-          claimName: grafana-pvc
-      imagePullSecrets:
-      - name: docker-login
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: grafana
-  namespace: prom
-  annotations:
-      prometheus.io/scrape: 'true'
-      prometheus.io/port:   '3000'
-spec:
-  selector: 
-    app: grafana
-  type: NodePort  
-  ports:
-    - port: 3000
-      targetPort: 3000
-      nodePort: 31000
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -69,5 +9,95 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 3Gi
-  storageClassName: nfs-storage
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: grafana-pv
+  namespace: prom
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+  - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Recycle
+  nfs:
+    server: 192.168.236.66
+    path: /data/nfs/grafana
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: grafana
+  name: grafana
+  namespace: prom
+spec:
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      securityContext:
+        fsGroup: 472
+        supplementalGroups:
+          - 0
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.5
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /robots.txt
+              port: 3000
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            successThreshold: 1
+            timeoutSeconds: 2
+          livenessProbe:
+            failureThreshold: 3
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: 3000
+            timeoutSeconds: 1
+          resources:
+            requests:
+              cpu: 500m
+              memory: 500Mi
+            limits:
+              cpu: 500m
+              memory: 500Mi
+          volumeMounts:
+            - mountPath: /var/lib/grafana
+              name: grafana-storage
+      volumes:
+        - name: grafana-storage
+          persistentVolumeClaim:
+            claimName: grafana-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: prom
+spec:
+  ports:
+    - port: 3000
+      protocol: TCP
+      targetPort: http
+      nodePort: 31000
+  selector:
+    app: grafana
+  type: NodePort

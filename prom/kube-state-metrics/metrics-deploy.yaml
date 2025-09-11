@@ -21,7 +21,8 @@ spec:
     spec:
       automountServiceAccountToken: true
       containers:
-      - image: 172.16.66.67:80/prom/kube-state-metrics:v2.3.0
+      - image: bitnami/kube-state-metrics:2.3.0
+        imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
             path: /healthz

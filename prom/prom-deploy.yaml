@@ -17,28 +17,40 @@ spec:
     spec:
       containers:
         - name: prometheus
-          image: 172.16.66.67:80/prom/prometheus:v3.5.0
+          image: prom/prometheus:v3.5.0
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
             - "--storage.tsdb.path=/prometheus/"
+            - "--storage.tsdb.retention.time=30d"
             - "--web.enable-lifecycle"
           ports:
             - containerPort: 9090
+              name: http
           volumeMounts:
-            - name: prometheus-config-volume
+            - name: prometheus-config
               mountPath: /etc/prometheus/
-            - name: prometheus-storage-volume
+            - name: prometheus-storage
               mountPath: /prometheus/
-      serviceAccountName: prometheus
-      volumes:
-        - name: prometheus-config-volume
-          configMap:
-            defaultMode: 420
-            name: prometheus-conf
-        - name: prometheus-storage-volume
-          emptyDir: {}
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
       imagePullSecrets:
       - name: docker-login
+      serviceAccountName: prometheus
+      securityContext:
+        runAsUser: 0
+      volumes:
+        - name: prometheus-config
+          configMap:
+            defaultMode: 420
+            name: prometheus-config
+        - name: prometheus-storage
+          persistentVolumeClaim:
+            claimName: prometheus-pvc
 ---
 kind: Service
 apiVersion: v1
