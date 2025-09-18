@@ -5,7 +5,7 @@ metadata:
     app: pause
   name: pause
 spec:
-  replicas: 5
+  replicas: 2
   selector:
     matchLabels:
       app: pause
@@ -58,10 +58,11 @@ kind: Service
 metadata:
   name: pause
 spec:
-  type: ClusterIP
+  type: NodePort
   ports:
   - name: http
     targetPort: 80
     port: 80
+    nodePort: 30002
   selector:
     app: pause

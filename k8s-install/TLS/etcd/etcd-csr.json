@@ -1,0 +1,25 @@
+{
+  "CN": "etcd",
+  "hosts": [
+    "192.168.236.100",
+    "192.168.236.101",
+    "192.168.236.102",
+    "127.0.0.1",
+    "master01",
+    "master02",
+    "master02"
+  ],
+  "key": {
+    "algo": "rsa",
+    "size": 2048
+  },
+  "names": [
+    {
+      "C": "CN",
+      "ST": "Beijing",
+      "L": "Beijing",
+      "O": "etcd",
+      "OU": "Etcd Security"
+    }
+  ]
+}
