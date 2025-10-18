@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sonarqube
+  namespace: cicd
+spec:
+  serviceName: "sonarqube-svc"
+  selector:
+    matchLabels:
+      app: sonarqube
+  template:
+    metadata:
+      labels:
+        app: sonarqube
+    spec:
+      initContainers:
+        - name: set-kernel
+          image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/gcr.io/google-containers/busybox:1.24
+          command:
+            - "sh"
+            - "-c"
+            - >
+              sysctl -w vm.max_map_count=524288 ; sysctl -w fs.file-max=131072 ; ulimit -n 131072 ; ulimit -u 8192
+      containers:
+        - name: sonarqube
+          image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/sonarqube:10.6.0-community
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: JAVA_OPTS
+              value: -Duser.timezone=Asia/Shanghai
+            - name: SONAR_WEB_JAVAOPTS
+              value: "-server -Djava.security.egd=file:/dev/./urandom"
+            - name: SONAR_JDBC_USERNAME # 连接pgsql⽤户名
+              value: sonar
+            - name: SONAR_JDBC_PASSWORD # 连接pgsql密码
+              value: "123456"
+            - name: SONAR_JDBC_URL # 连接pgsql地址/数据库
+              value: jdbc:postgresql://pgsql-svc:5432/sonardb
+          ports:
+            - name: web
+              containerPort: 9000
+          resources:
+            requests:
+              cpu: 1500m
+              memory: 2048Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 9000
+            initialDelaySeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 12
+          volumeMounts:
+            - name: data
+              mountPath: /opt/sonarqube/data # 将容器data⽬录持久化⾄pvc中的data⽬录
+              subPath: data
+            - name: data
+              mountPath: /opt/sonarqube/logs # 将容器logs⽬录持久化⾄pvc的logs⽬录
+              subPath: logs
+            - name: data
+              mountPath: /opt/sonarqube/extensions
+              subPath: extensions
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarqube-svc
+  namespace: cicd
+spec:
+  type: NodePort
+  selector:
+    app: sonarqube
+  ports:
+  - name: web
+    port: 9000
+    targetPort: 9000
+    nodePort: 30090
