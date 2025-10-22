@@ -1,0 +1,12 @@
+# debug-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dns-debug
+  namespace: default
+spec:
+  containers:
+  - name: debug
+    image: busybox:1.28
+    command: ['sleep', '3600']
+  restartPolicy: Never

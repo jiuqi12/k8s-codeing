@@ -11,21 +11,6 @@ spec:
     requests:
       storage: 1Gi
 ---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: grafana-pv
-  namespace: prom
-spec:
-  capacity:
-    storage: 5Gi
-  accessModes:
-  - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Recycle
-  nfs:
-    server: 192.168.236.66
-    path: /data/nfs/grafana
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:

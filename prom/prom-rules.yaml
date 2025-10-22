@@ -1,0 +1,320 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: prom
+data:
+  rules.yaml: |-
+    groups:
+    - name: node_alerts
+      rules:
+    
+      # ======= 节点状态 =======
+      - alert: NodeDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "节点 {{ $labels.instance }} 无响应"
+          description: "该节点已经宕机超过 1 分钟。"
+    
+      # ======= CPU 使用率 =======
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} CPU 使用率过高"
+          description: "CPU 使用率超过 85%，当前值为 {{ $value | printf \"%.2f\" }}%。"
+    
+      # ======= 内存使用率 =======
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 内存使用率过高"
+          description: "内存使用率超过 90%，当前值为 {{ $value | printf \"%.2f\" }}%。"
+    
+      # ======= 磁盘使用率 =======
+      - alert: HighDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 磁盘使用率过高"
+          description: "挂载点 {{ $labels.mountpoint }} 的磁盘使用率超过 85%，当前值为 {{ $value | printf \"%.2f\" }}%。"
+    
+      # ======= 磁盘只读 =======
+      - alert: DiskReadOnly
+        expr: node_filesystem_readonly == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "节点 {{ $labels.instance }} 文件系统只读"
+          description: "挂载点 {{ $labels.mountpoint }} 处于只读状态，请检查磁盘或文件系统。"
+    
+      # ======= 网络流量异常 =======
+      - alert: HighNetworkReceive
+        expr: rate(node_network_receive_bytes_total{device!~"lo"}[5m]) / 1024 / 1024 > 100
+        for: 2m
+        labels:
+          severity: info
+        annotations:
+          summary: "节点 {{ $labels.instance }} 网络接收流量高"
+          description: "接收流量超过 100MB/s。"
+    
+      - alert: HighNetworkTransmit
+        expr: rate(node_network_transmit_bytes_total{device!~"lo"}[5m]) / 1024 / 1024 > 100
+        for: 2m
+        labels:
+          severity: info
+        annotations:
+          summary: "节点 {{ $labels.instance }} 网络发送流量高"
+          description: "发送流量超过 100MB/s。"
+    
+      # ======= 系统负载 =======
+      - alert: HighLoadAverage
+        expr: node_load1 / count without(cpu, mode) (node_cpu_seconds_total{mode="system"}) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 系统负载过高"
+          description: "系统平均负载过高（过去1分钟平均负载超出CPU核心数1.5倍）。"
+    
+      # ======= 磁盘 I/O =======
+      - alert: HighDiskIO
+        expr: rate(node_disk_io_time_seconds_total[5m]) > 0.5
+        for: 3m
+        labels:
+          severity: info
+        annotations:
+          summary: "节点 {{ $labels.instance }} 磁盘 I/O 占用高"
+          description: "磁盘 I/O 使用率超过 50%。"
+    
+      # ======= 时间不同步 =======
+      - alert: ClockSkew
+        expr: abs(node_timex_offset_seconds) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 时间偏差过大"
+          description: "时间偏差超过 0.5 秒，请检查 NTP 服务。"
+    
+    
+    - name: application_alerts
+      rules:
+      # ======= 应用 HTTP 响应率 =======
+      - alert: HighHttpErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "服务 {{ $labels.job }} 错误率过高"
+          description: "HTTP 5xx 错误率超过 5%，当前值为 {{ $value | printf \"%.2f\" }}%。"
+    
+      # ======= 请求延迟过高 =======
+      - alert: HighRequestLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job)) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "服务 {{ $labels.job }} 响应延迟过高"
+          description: "95 分位请求延迟超过 1 秒。"
+    # ===================== 节点级监控 (node-exporter + cAdvisor) =====================
+    - name: k8s_node_alerts
+      rules:
+      - alert: K8sNodeDown
+        expr: up{job="node-exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "K8s 节点 {{ $labels.instance }} 无响应"
+          description: "该节点已宕机超过 2 分钟，请检查 kubelet 或主机状态。"
+    
+      - alert: K8sNodeHighCPU
+        expr: (1 - avg by(instance)(irate(node_cpu_seconds_total{mode="idle"}[5m]))) * 100 > 85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} CPU 使用率过高"
+          description: "CPU 使用率超过 85%。当前值：{{ $value | printf \"%.2f\" }}%"
+    
+      - alert: K8sNodeHighMemory
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 内存使用率过高"
+          description: "内存使用率超过 90%。当前值：{{ $value | printf \"%.2f\" }}%"
+    
+      - alert: K8sNodeDiskUsageHigh
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.instance }} 磁盘使用率高"
+          description: "挂载点 {{ $labels.mountpoint }} 使用率超过 85%。"
+    
+      - alert: K8sNodeDiskReadOnly
+        expr: node_filesystem_readonly == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "节点 {{ $labels.instance }} 磁盘只读"
+          description: "文件系统 {{ $labels.device }} 处于只读状态，请检查磁盘健康。"
+    
+      - alert: K8sNodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "节点 {{ $labels.node }} NotReady"
+          description: "Kubernetes 节点未就绪，请检查 kubelet 或网络连接。"
+    
+    # ===================== Pod 级监控 (kube-state-metrics + cAdvisor) =====================
+    - name: k8s_pod_alerts
+      rules:
+      - alert: PodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 正在频繁重启"
+          description: "容器 {{ $labels.container }} 出现 CrashLoopBackOff，5 分钟内重启次数增加。"
+    
+      - alert: PodNotRunning
+        expr: kube_pod_status_phase{phase=~"Pending|Unknown"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 未处于 Running 状态"
+          description: "Pod 当前状态为 {{ $labels.phase }}，持续时间超过 5 分钟。"
+    
+      - alert: PodOOMKilled
+        expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 被 OOMKilled"
+          description: "容器 {{ $labels.container }} 因内存不足被系统终止。"
+    
+      - alert: PodCPUThrottlingHigh
+        expr: rate(container_cpu_cfs_throttled_seconds_total[5m]) / rate(container_cpu_cfs_periods_total[5m]) > 0.3
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} CPU 被限流"
+          description: "容器 CPU throttle 比例超过 30%，可能需要调整 CPU limit。"
+    
+    # ===================== Deployment & ReplicaSet =====================
+    - name: k8s_deployment_alerts
+      rules:
+      - alert: DeploymentNotAvailable
+        expr: kube_deployment_status_replicas_available / kube_deployment_spec_replicas < 0.5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} 可用副本不足"
+          description: "可用副本少于预期数量的 50%。"
+    
+      - alert: ReplicaSetNotFullyUp
+        expr: kube_replicaset_status_ready_replicas < kube_replicaset_spec_replicas
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ReplicaSet {{ $labels.namespace }}/{{ $labels.replicaset }} 副本未全部就绪"
+          description: "期望副本：{{ $labels.replicaset }}，实际就绪副本不足。"
+    
+    # ===================== Service / Endpoint =====================
+    - name: k8s_service_alerts
+      rules:
+      - alert: ServiceNoEndpoints
+        expr: kube_endpoint_address_available == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.namespace }}/{{ $labels.service }} 无可用 Endpoint"
+          description: "服务未关联任何可用 Pod，请检查后端部署状态。"
+    
+    # ===================== 容器资源监控 (cAdvisor) =====================
+    - name: k8s_container_resources
+      rules:
+      - alert: ContainerHighCPU
+        expr: rate(container_cpu_usage_seconds_total[5m]) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "容器 {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} CPU 使用过高"
+          description: "CPU 使用率超过 1 Core，请检查资源限制或应用性能。"
+    
+      - alert: ContainerHighMemory
+        expr: container_memory_usage_bytes / container_spec_memory_limit_bytes > 0.9
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "容器 {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} 内存接近上限"
+          description: "内存使用率超过 90%。"
+    
+      - alert: ContainerDiskIOHigh
+        expr: rate(container_fs_reads_bytes_total[5m]) + rate(container_fs_writes_bytes_total[5m]) > 104857600
+        for: 3m
+        labels:
+          severity: info
+        annotations:
+          summary: "容器 {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} 磁盘 I/O 高"
+          description: "读写速率超过 100MB/s。"
+    
+    # ===================== 调度与资源状态 =====================
+    - name: k8s_scheduler_alerts
+      rules:
+      - alert: K8sPodPendingTooLong
+        expr: kube_pod_status_phase{phase="Pending"} > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 长时间 Pending"
+          description: "Pod 超过 10 分钟未被调度，可能因资源不足或调度约束。"
+    
+      - alert: K8sNodeDiskPressure
+        expr: kube_node_status_condition{condition="DiskPressure",status="true"} == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.node }} 磁盘压力过大"
+          description: "kubelet 报告节点磁盘压力，请检查存储资源。"
+    
+      - alert: K8sNodeMemoryPressure
+        expr: kube_node_status_condition{condition="MemoryPressure",status="true"} == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.node }} 内存压力过大"
+          description: "节点可用内存不足，可能影响 Pod 调度。"

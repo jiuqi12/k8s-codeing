@@ -1,0 +1,55 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: alertmanager-config
+  namespace: prom
+data:
+  config.yml: |-
+    global:
+        resolve_timeout: 5m                               
+        smtp_smarthost: 'smtp.163.com:465'        
+        smtp_from: 'jiuqi151@163.com'       
+        smtp_auth_username: 'jiuqi151@163.com'  
+        smtp_auth_password: 'CSZmV6eqkxCJjvEw'     
+        smtp_require_tls: false
+    templates:
+    - '/etc/alertmanager/*.tmpl'
+    route:
+      receiver: 'yunwei'
+      group_by: ['alertname']
+      group_wait: 10s
+      repeat_interval: 1m
+    receivers:
+    - name: 'yunwei'
+      email_configs:
+      - to: '3053620832@qq.com'
+        html: '{{ template "message" .}}'
+  wechat.tmpl: |-
+    {{ define "message" }}
+    {{- if gt (len .Alerts.Firing) 0 }}
+    🔥 告警触发（共 {{ len .Alerts.Firing }} 条）：
+    {{- range .Alerts.Firing }}
+    • 状态: {{ .Status | title }}
+    • 级别: {{ .Labels.severity | default "unknown" | upper }}
+    • 类型: {{ .Labels.alertname }}
+    • 主机: {{ .Labels.instance }}
+    • 主题: {{ .Annotations.summary | default "-" }}
+    • 详情: {{ .Annotations.description | default "-" }}
+    • 时间: {{ (.StartsAt.Local).Format "2006-01-02 15:04:05" }}
+    {{- end }}
+    {{- end }}
+    
+    {{- if gt (len .Alerts.Resolved) 0 }}
+    ✅ 告警恢复（共 {{ len .Alerts.Resolved }} 条）：
+    {{- range .Alerts.Resolved }}
+    • 状态: {{ .Status | title }}
+    • 级别: {{ .Labels.severity | default "unknown" | upper }}
+    • 类型: {{ .Labels.alertname }}
+    • 主机: {{ .Labels.instance }}
+    • 主题: {{ .Annotations.summary | default "-" }}
+    • 详情: {{ .Annotations.description | default "-" }}
+    • 触发: {{ (.StartsAt.Local).Format "2006-01-02 15:04:05" }}
+    • 恢复: {{ (.EndsAt.Local).Format "2006-01-02 15:04:05" }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
