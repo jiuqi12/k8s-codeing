@@ -1,0 +1,18 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: my-virtual-service
+spec:
+  hosts:
+  - "*"
+  gateways:
+  - my-gateway  # (可选) 如果您有一个自定义的 Gateway，请在这里指定它
+  http:
+  - match:
+    - uri:
+        prefix: /
+    route:
+    - destination:
+        host: nginx
+        port:
+          number: 80
